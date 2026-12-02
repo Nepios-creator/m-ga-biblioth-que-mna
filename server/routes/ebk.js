@@ -610,8 +610,36 @@ router.get('/courses/:id/quiz', wrap(async (req, res) => {
   const a = await accessCourse(req, res);
   if (!a) return;
   if (a.passed) return res.status(403).json({ message: 'Vous avez déjà réussi ce test.' });
-  const questions = (await pool.query('SELECT id, question_text, choices FROM ebk_questions WHERE course_id=$1 ORDER BY random() LIMIT $2', [a.course.id, COURSE_QUIZ_SIZE])).rows;
-  if (!questions.length) return res.status(503).json({ message: 'Les questions de ce test sont en cours de préparation. Réessayez plus tard.' });
+  // Pas de syllabus exploitable : pas de test
+  if (String(a.course.syllabus_text || '').trim().length < SYLLABUS_MIN) {
+    return res.status(503).json({ message: 'Le test de ce cours n\'est pas encore disponible : son syllabus n\'a pas encore été publié.' });
+  }
+  // Test déjà ouvert et non soumis depuis moins de 30 min : on le redonne (pas de nouvelle génération à chaque clic ou rafraîchissement)
+  const openQuiz = (await pool.query(
+    "SELECT id, question_ids FROM ebk_quiz_sessions WHERE user_id=$1 AND course_id=$2 AND used=false AND created_at > now() - interval '30 minutes' ORDER BY id DESC LIMIT 1",
+    [req.user.id, a.course.id]
+  )).rows[0];
+  if (openQuiz) {
+    const rows = (await pool.query('SELECT id, question_text, choices FROM ebk_questions WHERE id = ANY($1::int[])', [openQuiz.question_ids])).rows;
+    const byId = new Map(rows.map((q) => [q.id, q]));
+    const again = openQuiz.question_ids.map((qid) => byId.get(qid)).filter(Boolean);
+    if (again.length && again.length === openQuiz.question_ids.length) return res.json({ session_id: openQuiz.id, questions: again });
+  }
+  // Questions uniques générées pour cet étudiant à partir du syllabus ; en cas d'échec de l'IA, repli sur les questions déjà en base
+  const persoKey = req.user.id + ':' + a.course.id;
+  let pending = persoInflight.get(persoKey);
+  if (!pending) {
+    pending = generatePersoQuestions(a.course).then((list) => savePersoQuestions(a.course.id, list));
+    persoInflight.set(persoKey, pending);
+    pending.then(() => persoInflight.delete(persoKey), () => persoInflight.delete(persoKey));
+  }
+  let questions;
+  try { questions = await pending; }
+  catch (err) {
+    console.error('[ebk] test personnalisé :', err.message);
+    questions = (await pool.query('SELECT id, question_text, choices FROM ebk_questions WHERE course_id=$1 ORDER BY random() LIMIT $2', [a.course.id, COURSE_QUIZ_SIZE])).rows;
+  }
+  if (!questions.length) return res.status(503).json({ message: 'Le test de ce cours est momentanément indisponible. Réessayez dans quelques minutes.' });
   const s = (await pool.query(
     'INSERT INTO ebk_quiz_sessions (user_id, session_id, course_id, question_ids) VALUES ($1,$2,$3,$4) RETURNING id',
     [req.user.id, a.session.id, a.course.id, JSON.stringify(questions.map((q) => q.id))]
