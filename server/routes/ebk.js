@@ -589,6 +589,79 @@ Règles impératives :
   return list;
 }
 
+// ---------- Génération sans IA : questions « texte à trous » tirées mot pour mot du syllabus ----------
+const FR_STOP = new Set('pendant cependant toutefois puisque lorsque également ainsi toujours jamais encore après avant depuis pourquoi comment beaucoup plusieurs quelque quelques certains certaines comme parce autres notamment souvent pourtant désormais environ pourrait devrait faudrait toutes lesquels lesquelles auquel duquel parmi malgré durant devant derrière dessus dessous aucun aucune chacun chacune quiconque pouvoir devoir falloir étant ayant faisant selon vers entre être avoir faire dire voir savoir peuvent doivent seront étaient avaient seraient auront avons avez avait était serait sommes soyez'.split(' '));
+
+function localDistractors(vocabList, ans, sentKeys) {
+  const suf = ans.w.slice(-2).toLowerCase();
+  const scored = [];
+  for (const v of vocabList) {
+    if (v.key === ans.key || v.kind !== ans.kind || sentKeys.has(v.key)) continue;
+    const gap = Math.abs(v.w.length - ans.w.length);
+    if (ans.kind !== 'num' && gap > Math.max(4, ans.w.length * 0.5)) continue;
+    scored.push({ w: v.w, score: (v.w.slice(-2).toLowerCase() === suf ? 2 : 0) + (gap <= 2 ? 1 : 0) + Math.random() * 1.5 });
+  }
+  scored.sort((x, y) => y.score - x.score);
+  return scored.slice(0, 3).map((x) => x.w);
+}
+
+async function generateLocalQuestions(course) {
+  const text = String(course.syllabus_text || '').replace(/\r/g, '');
+  const sentences = [];
+  text.split(/\n+/).forEach((line) => {
+    line = line.trim();
+    if (!line || line.charAt(0) === '#') return;
+    line = line.replace(/^([-•*–]|\d+[.)])\s+/, '');
+    line.split(/(?<=[.!?…])\s+(?=[\p{Lu}«"“(\d])/u).forEach((s) => {
+      s = s.trim();
+      if (s.length >= 60 && s.length <= 280 && s.split(/\s+/).length >= 9 && s.indexOf('_') < 0) sentences.push(s);
+    });
+  });
+  const TOKEN = /\p{L}+|\d+/gu;
+  const toks = sentences.map((s) => {
+    const arr = [];
+    let m;
+    TOKEN.lastIndex = 0;
+    while ((m = TOKEN.exec(s))) arr.push({ w: m[0], i: m.index, key: m[0].toLowerCase(), kind: /^\d+$/.test(m[0]) ? 'num' : (/^\p{Lu}/u.test(m[0]) ? 'cap' : 'low') });
+    return arr;
+  });
+  // Mot utilisable comme réponse ou comme mauvaise réponse : jamais le 1er mot de la phrase ; années, noms propres (4 lettres et +), mots de 6 lettres et +
+  const eligible = (t, idx) => {
+    if (idx === 0) return false;
+    if (t.kind === 'num') return t.w.length === 4;
+    if (FR_STOP.has(t.key)) return false;
+    return t.kind === 'cap' ? t.w.length >= 4 : t.w.length >= 6;
+  };
+  const vocab = new Map();
+  toks.forEach((arr) => arr.forEach((t, idx) => {
+    if (!eligible(t, idx)) return;
+    const k = t.kind + ':' + t.key;
+    const v = vocab.get(k);
+    if (v) v.n++; else vocab.set(k, { w: t.w, key: t.key, kind: t.kind, n: 1 });
+  }));
+  const vocabList = Array.from(vocab.values());
+  const out = [];
+  for (const si of shuffle(sentences.map((_, i) => i))) {
+    if (out.length >= COURSE_QUIZ_SIZE) break;
+    const arr = toks[si], s = sentences[si];
+    const sentKeys = new Set(arr.map((t) => t.key));
+    const counts = {};
+    arr.forEach((t) => { counts[t.key] = (counts[t.key] || 0) + 1; });
+    const cands = shuffle(arr.map((t, idx) => ({ t, idx })).filter((x) => eligible(x.t, x.idx) && counts[x.t.key] === 1));
+    for (const c of cands) {
+      const ans = { w: c.t.w, key: c.t.key, kind: c.t.kind };
+      const d = localDistractors(vocabList, ans, sentKeys);
+      if (d.length < 3) continue;
+      const blanked = s.slice(0, c.t.i) + '_____' + s.slice(c.t.i + c.t.w.length);
+      const choices = shuffle([ans.w].concat(d));
+      out.push({ question_text: 'Complétez ce passage du syllabus : « ' + blanked + ' »', choices, correct_choice_index: choices.indexOf(ans.w) });
+      break;
+    }
+  }
+  if (out.length < 8) throw new Error('syllabus trop court ou trop pauvre pour générer un test (' + out.length + ' questions possibles)');
+  return shuffle(out);
+}
+
 async function savePersoQuestions(courseId, list) {
   const client = await pool.connect();
   try {
