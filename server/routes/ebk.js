@@ -702,7 +702,9 @@ router.get('/courses/:id/quiz', wrap(async (req, res) => {
   const persoKey = req.user.id + ':' + a.course.id;
   let pending = persoInflight.get(persoKey);
   if (!pending) {
-    pending = generateLocalQuestions(a.course).then((list) => savePersoQuestions(a.course.id, list));
+    pending = generatePersoQuestions(a.course)
+      .catch((e) => { console.error('[ebk] IA indisponible, repli sans IA :', e.message); return generateLocalQuestions(a.course); })
+      .then((list) => savePersoQuestions(a.course.id, list));
     persoInflight.set(persoKey, pending);
     pending.then(() => persoInflight.delete(persoKey), () => persoInflight.delete(persoKey));
   }
