@@ -522,6 +522,90 @@ router.get('/courses/:id/syllabus-link', wrap(async (req, res) => {
   res.json({ url: `/api/ebk/syllabus-file/${a.course.id}?token=${t}` });
 }));
 
+// ---------- Tests personnalisés : questions uniques générées pour chaque étudiant à partir du syllabus du cours ----------
+const SYLLABUS_MIN = 500;                  // en dessous, le cours n'a pas de syllabus exploitable : pas de test
+const PERSO_ASK = COURSE_QUIZ_SIZE + 3;    // marge pour écarter les questions invalides
+const PERSO_ANGLES = [
+  'les définitions et les notions clés',
+  'les références bibliques citées et leur sens',
+  'les causes, les conséquences et l\'enchaînement des idées',
+  'les applications pratiques et les exhortations',
+  'les détails précis (noms, termes, chiffres, lieux)',
+  'l\'idée principale de chaque partie du texte',
+];
+const persoInflight = new Map();
+
+// Texte envoyé à l'IA : tout le syllabus s'il est court ; sinon 3 passages tirés au hasard (chaque étudiant a donc des questions différentes)
+function persoExcerpt(text) {
+  const MAX = 30000;
+  if (text.length <= MAX) return text;
+  const part = Math.floor(MAX / 3), span = text.length - part;
+  const starts = [0, 1, 2].map(() => Math.floor(Math.random() * span)).sort((x, y) => x - y);
+  return starts.map((s) => text.slice(s, s + part)).join('\n\n[…]\n\n');
+}
+
+async function callMistralPerso(prompt) {
+  const response = await fetch('https://api.mistral.ai/v1/chat/completions', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${process.env.MISTRAL_API_KEY}` },
+    body: JSON.stringify({ model: 'mistral-small-latest', max_tokens: 6000, temperature: 0.9, messages: [{ role: 'user', content: prompt }] }),
+    signal: AbortSignal.timeout(60000),
+  });
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.message || (data.error && data.error.message) || 'Erreur du service IA');
+  let raw = ((data.choices && data.choices[0] && data.choices[0].message.content) || '{}').trim();
+  raw = raw.replace(/^```(json)?/i, '').replace(/```$/, '').trim();
+  try { return JSON.parse(raw); }
+  catch (e) { const m = raw.match(/\{[\s\S]*\}/); if (m) return JSON.parse(m[0]); throw new Error('Réponse IA non exploitable'); }
+}
+
+async function generatePersoQuestions(course) {
+  if (!process.env.MISTRAL_API_KEY) throw new Error('clé MISTRAL_API_KEY absente');
+  const excerpt = persoExcerpt(String(course.syllabus_text || '').trim());
+  const angles = shuffle(PERSO_ANGLES).slice(0, 2).join(' ; ');
+  const prompt = `Voici le syllabus d'un cours d'école biblique intitulé « ${course.title} ».
+
+TEXTE :
+${excerpt}
+
+Tâche : génère exactement ${PERSO_ASK} questions à choix multiples (4 propositions chacune) qui testent la compréhension de ce texte. Elles doivent être STRICTEMENT et ENTIÈREMENT fondées sur ce texte : rien d'extérieur au syllabus. Ce test est personnel et unique : varie les passages interrogés et privilégie en particulier ${angles}.
+
+Règles impératives :
+- Chaque question porte sur un point DIFFÉRENT (aucun doublon).
+- Les 3 mauvaises réponses sont des affirmations plausibles inspirées du texte, jamais absurdes.
+- Une seule bonne réponse, sans ambiguïté.
+- Réponds UNIQUEMENT avec un objet JSON de cette forme exacte, sans aucun texte autour :
+{"questions":[{"question_text":"...","choices":["...","...","...","..."],"correct_choice_index":0}]}`;
+  let out;
+  try { out = await callMistralPerso(prompt); } catch (e) { out = await callMistralPerso(prompt); }
+  const list = [], seen = new Set();
+  for (const q of (out.questions || [])) {
+    if (!validQuestion(q) || seen.has(normText(q.question_text))) continue;
+    seen.add(normText(q.question_text));
+    list.push(shuffleChoices(q));
+    if (list.length >= COURSE_QUIZ_SIZE) break;
+  }
+  if (list.length < COURSE_QUIZ_SIZE) throw new Error(`seulement ${list.length} questions valides produites`);
+  return list;
+}
+
+async function savePersoQuestions(courseId, list) {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const rows = [];
+    for (const q of list) {
+      const r = await client.query(
+        "INSERT INTO ebk_questions (course_id, question_text, choices, correct_choice_index, source) VALUES ($1,$2,$3,$4,'ia-perso') RETURNING id, question_text, choices",
+        [courseId, q.question_text, JSON.stringify(q.choices), q.correct_choice_index]
+      );
+      rows.push(r.rows[0]);
+    }
+    await client.query('COMMIT');
+    return rows;
+  } catch (err) { await client.query('ROLLBACK'); throw err; } finally { client.release(); }
+}
+
 router.get('/courses/:id/quiz', wrap(async (req, res) => {
   const a = await accessCourse(req, res);
   if (!a) return;
