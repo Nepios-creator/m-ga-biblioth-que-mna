@@ -801,7 +801,7 @@ admin.get('/courses', wrap(async (req, res) => {
 admin.get('/courses/:id', wrap(async (req, res) => {
   const c = (await pool.query('SELECT id, session_id, position, title, teacher, description, youtube_url, syllabus_text, syllabus_url, syllabus_filename, (syllabus_file IS NOT NULL) AS has_file FROM ebk_courses WHERE id=$1', [req.params.id])).rows[0];
   if (!c) return res.status(404).json({ message: 'Cours introuvable' });
-  const questions = (await pool.query('SELECT id, question_text, choices, correct_choice_index, source FROM ebk_questions WHERE course_id=$1 AND source <> 'ia-perso' ORDER BY id', [c.id])).rows;
+  const questions = (await pool.query('SELECT id, question_text, choices, correct_choice_index, source FROM ebk_questions WHERE course_id=$1 AND source <> \'ia-perso\' ORDER BY id', [c.id])).rows;
   res.json({ course: c, questions });
 }));
 
