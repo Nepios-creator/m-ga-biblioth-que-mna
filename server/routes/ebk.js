@@ -550,7 +550,7 @@ async function callMistralPerso(prompt) {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${process.env.MISTRAL_API_KEY}` },
     body: JSON.stringify({ model: 'mistral-small-latest', max_tokens: 6000, temperature: 0.9, messages: [{ role: 'user', content: prompt }] }),
-    signal: AbortSignal.timeout(60000),
+    signal: AbortSignal.timeout(120000),
   });
   const data = await response.json();
   if (!response.ok) throw new Error(data.message || (data.error && data.error.message) || 'Erreur du service IA');
@@ -704,7 +704,13 @@ router.get('/courses/:id/quiz', wrap(async (req, res) => {
   let pending = persoInflight.get(persoKey);
   if (!pending) {
     pending = generatePersoQuestions(a.course)
-      .catch((e) => { console.error('[ebk] IA indisponible, repli sans IA :', e.message); return generateLocalQuestions(a.course); })
+      .catch(async (e) => {
+        console.error('[ebk] IA indisponible :', e.message);
+        // D'abord des questions déjà produites par l'IA pour ce cours ; le test « texte à trous » n'est que l'ultime recours
+        const old = (await pool.query("SELECT question_text, choices, correct_choice_index FROM ebk_questions WHERE course_id=$1 AND source IN ('ia','ia-perso') ORDER BY random() LIMIT $2", [a.course.id, COURSE_QUIZ_SIZE])).rows;
+        if (old.length >= COURSE_QUIZ_SIZE) return old;
+        return generateLocalQuestions(a.course);
+      })
       .then((list) => savePersoQuestions(a.course.id, list));
     persoInflight.set(persoKey, pending);
     pending.then(() => persoInflight.delete(persoKey), () => persoInflight.delete(persoKey));
