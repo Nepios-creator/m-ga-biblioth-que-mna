@@ -792,7 +792,7 @@ admin.delete('/sessions/:id', wrap(async (req, res) => {
 admin.get('/courses', wrap(async (req, res) => {
   const r = await pool.query(
     `SELECT c.id, c.position, c.title, c.teacher, c.youtube_url, (COALESCE(length(c.syllabus_text),0) > 0) AS has_text, (c.syllabus_file IS NOT NULL) AS has_file,
-            (SELECT COUNT(*)::int FROM ebk_questions q WHERE q.course_id = c.id) AS questions_count
+            (SELECT COUNT(*)::int FROM ebk_questions q WHERE q.course_id = c.id AND q.source <> 'ia-perso') AS questions_count
        FROM ebk_courses c WHERE c.session_id=$1 ORDER BY c.position, c.id`, [req.query.session_id]
   );
   res.json(r.rows);
