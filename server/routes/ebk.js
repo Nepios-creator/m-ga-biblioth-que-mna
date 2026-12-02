@@ -534,6 +534,7 @@ const PERSO_ANGLES = [
   'l\'idée principale de chaque partie du texte',
 ];
 const persoInflight = new Map();
+const REUSE_OPEN_QUIZ = false;   // faux : chaque ouverture ou rafraîchissement génère un NOUVEAU test (anti-triche)
 
 // Texte envoyé à l'IA : tout le syllabus s'il est court ; sinon 3 passages tirés au hasard (chaque étudiant a donc des questions différentes)
 function persoExcerpt(text) {
@@ -692,7 +693,7 @@ router.get('/courses/:id/quiz', wrap(async (req, res) => {
     "SELECT id, question_ids FROM ebk_quiz_sessions WHERE user_id=$1 AND course_id=$2 AND used=false AND created_at > now() - interval '30 minutes' ORDER BY id DESC LIMIT 1",
     [req.user.id, a.course.id]
   )).rows[0];
-  if (openQuiz) {
+  if (openQuiz && REUSE_OPEN_QUIZ) {
     const rows = (await pool.query('SELECT id, question_text, choices FROM ebk_questions WHERE id = ANY($1::int[])', [openQuiz.question_ids])).rows;
     const byId = new Map(rows.map((q) => [q.id, q]));
     const again = openQuiz.question_ids.map((qid) => byId.get(qid)).filter(Boolean);
@@ -715,6 +716,8 @@ router.get('/courses/:id/quiz', wrap(async (req, res) => {
     questions = (await pool.query('SELECT id, question_text, choices FROM ebk_questions WHERE course_id=$1 ORDER BY random() LIMIT $2', [a.course.id, COURSE_QUIZ_SIZE])).rows;
   }
   if (!questions.length) return res.status(503).json({ message: 'Le test de ce cours est momentanément indisponible. Réessayez dans quelques minutes.' });
+  // Anti-triche : les anciens tests ouverts de cet étudiant pour ce cours deviennent inutilisables (on ne peut plus les soumettre)
+  await pool.query('UPDATE ebk_quiz_sessions SET used=true WHERE user_id=$1 AND course_id=$2 AND used=false', [req.user.id, a.course.id]);
   const s = (await pool.query(
     'INSERT INTO ebk_quiz_sessions (user_id, session_id, course_id, question_ids) VALUES ($1,$2,$3,$4) RETURNING id',
     [req.user.id, a.session.id, a.course.id, JSON.stringify(questions.map((q) => q.id))]
