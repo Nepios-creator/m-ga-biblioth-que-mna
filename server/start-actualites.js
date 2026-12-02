@@ -3,6 +3,7 @@
 // Utilisation : commande de démarrage Render  →  node server/start-actualites.js
 // Retour en arrière : remettre la commande de démarrage sur  node server/index.js
 require('dotenv').config();
+require('./lib/gemini-adapter');   // IA : redirige les appels vers Google Gemini si GEMINI_API_KEY est définie sur Render
 const path = require('path');
 const express = require('express');
 
