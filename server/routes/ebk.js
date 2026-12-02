@@ -702,7 +702,7 @@ router.get('/courses/:id/quiz', wrap(async (req, res) => {
   const persoKey = req.user.id + ':' + a.course.id;
   let pending = persoInflight.get(persoKey);
   if (!pending) {
-    pending = generatePersoQuestions(a.course).then((list) => savePersoQuestions(a.course.id, list));
+    pending = generateLocalQuestions(a.course).then((list) => savePersoQuestions(a.course.id, list));
     persoInflight.set(persoKey, pending);
     pending.then(() => persoInflight.delete(persoKey), () => persoInflight.delete(persoKey));
   }
