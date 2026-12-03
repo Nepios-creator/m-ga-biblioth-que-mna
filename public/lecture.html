@@ -298,7 +298,16 @@ async function openBookReader() {
       $('resume-no').addEventListener('click', () => { $('resume-box').innerHTML = ''; });
     }
   } catch (err) {
-    $('read-panel').innerHTML = '<div class="msg error">Erreur de chargement du livre</div>';
+    console.error('Chargement du livre :', err);
+    openBookReader.tries = openBookReader.tries || 0;
+    if (openBookReader.tries < 2) {
+      openBookReader.tries++;
+      $('read-panel').innerHTML = '<div style="padding:30px;text-align:center;color:var(--ink-soft);">Connexion au serveur en cours… nouvel essai</div>';
+      setTimeout(openBookReader, 4000);
+      return;
+    }
+    openBookReader.tries = 0;
+    $('read-panel').innerHTML = '<div class="msg error">Impossible de charger le livre pour le moment : le serveur ne répond pas ou votre connexion est trop faible.</div><button class="btn btn-primary" onclick="openBookReader()">Réessayer</button>';
   }
 }
 
