@@ -84,7 +84,7 @@ async function apiStrategy(req, url) {
     : new Request(url.href + (url.search ? '&' : '?') + '__u=' + hash(req.headers.get('Authorization') || ''));
   const had = await cache.match(key);
   try {
-    const res = await fetchTimeout(req, had ? 7000 : 25000);
+    const res = had ? await fetchTimeout(req, 7000) : await fetch(req);
     if (res && res.ok) { const copy = res.clone(); cache.put(key, copy).catch(() => {}); }
     return res;
   } catch (e) {
