@@ -120,8 +120,17 @@ fetch('/api/books', { headers: { Authorization: `Bearer ${localStorage.getItem('
     $('title-filter').addEventListener('input', (e) => { currentQuery = norm(e.target.value); render(); });
   })
   .catch(() => {
-    $('loading').innerHTML = '<p>Impossible de charger le catalogue pour le moment.</p>';
+    if (loadTries < 2) {
+      loadTries++;
+      $('loading').innerHTML = '<p>Connexion au serveur en cours… nouvel essai</p>';
+      setTimeout(loadCatalogue, 4000);
+      return;
+    }
+    loadTries = 0;
+    $('loading').innerHTML = '<p>Impossible de charger le catalogue : le serveur ne répond pas ou votre connexion est trop faible.</p><button class="btn btn-primary" onclick="loadCatalogue()">Réessayer</button>';
   });
+}
+loadCatalogue();
 
 function buildLetters() {
   const present = new Set(ALL.map(b => b._letter));
