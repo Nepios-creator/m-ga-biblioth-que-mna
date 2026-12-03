@@ -221,9 +221,12 @@ async function openBookReader() {
       fetch(`/api/reader/books/${bookId}/annotations`, { headers: authHeaders }),
     ]);
 
-    if (bookRes.status === 401) { window.location.href = '/login.html'; return; }
+    if (bookRes.status === 401) { localStorage.removeItem('mna_token'); window.location.href = '/login.html'; return; }
 
-    const data = await bookRes.json();
+    let data = {};
+    try { data = await bookRes.json(); } catch (e) { data = {}; }
+    // Serveur en cours de réveil ou surchargé (erreur 5xx, réponse illisible) : on réessaie automatiquement
+    if (!bookRes.ok && bookRes.status !== 409 && (bookRes.status >= 500 || !data.message)) throw new Error('serveur');
 
     // Livre disponible uniquement en PDF : on l'ouvre comme avant
     if (bookRes.status === 409 && data.fallback === 'pdf') {
