@@ -767,13 +767,9 @@ router.get('/courses/:id/quiz', wrap(async (req, res) => {
     questions = (await pool.query('SELECT id, question_text, choices FROM ebk_questions WHERE course_id=$1 ORDER BY random() LIMIT $2', [a.course.id, COURSE_QUIZ_SIZE])).rows;
   }
   if (!questions.length) return res.status(503).json({ message: 'Le test de ce cours est momentanément indisponible. Réessayez dans quelques minutes.' });
-  // Anti-triche : les anciens tests ouverts de cet étudiant pour ce cours deviennent inutilisables (on ne peut plus les soumettre)
-  await pool.query('UPDATE ebk_quiz_sessions SET used=true WHERE user_id=$1 AND course_id=$2 AND used=false', [req.user.id, a.course.id]);
-  const s = (await pool.query(
-    'INSERT INTO ebk_quiz_sessions (user_id, session_id, course_id, question_ids) VALUES ($1,$2,$3,$4) RETURNING id',
-    [req.user.id, a.session.id, a.course.id, JSON.stringify(questions.map((q) => q.id))]
-  )).rows[0];
-  res.json({ session_id: s.id, questions });
+  // Anti-triche conservée (un ancien test ouvert devient inutilisable), mais une double demande donne la même session
+  const sessionId = await openQuizSession(req.user.id, a.session.id, a.course.id, questions);
+  res.json({ session_id: sessionId, questions });
 }));
 
 router.post('/courses/:id/quiz', wrap(async (req, res) => {
