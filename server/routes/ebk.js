@@ -89,6 +89,7 @@ function ensureSchema() {
           used BOOLEAN NOT NULL DEFAULT false,
           created_at TIMESTAMPTZ NOT NULL DEFAULT now()
         );
+        ALTER TABLE ebk_quiz_sessions ADD COLUMN IF NOT EXISTS result JSONB;
         CREATE TABLE IF NOT EXISTS ebk_certificates (
           id SERIAL PRIMARY KEY,
           user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
