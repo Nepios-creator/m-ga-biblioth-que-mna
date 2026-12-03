@@ -681,6 +681,50 @@ async function savePersoQuestions(courseId, list) {
   } catch (err) { await client.query('ROLLBACK'); throw err; } finally { client.release(); }
 }
 
+// ---------- Fiabilité des tests : plus d'erreur « test expiré » à cause d'un double envoi, d'une réponse perdue ou d'une double demande ----------
+const quizLocks = new Map();
+
+// Résultat déjà corrigé de ce test (double clic, réponse perdue sur réseau faible, renvoi automatique du navigateur) : on le redonne tel quel
+async function quizResultFor(sessionId, userId, courseId) {
+  if (!sessionId) return null;
+  try {
+    const r = (await pool.query(
+      'SELECT result FROM ebk_quiz_sessions WHERE id=$1 AND user_id=$2 AND course_id IS NOT DISTINCT FROM $3::int AND result IS NOT NULL',
+      [sessionId, userId, courseId]
+    )).rows[0];
+    return r ? r.result : null;
+  } catch (e) { return null; }
+}
+async function saveQuizResult(id, out) {
+  try { await pool.query('UPDATE ebk_quiz_sessions SET result=$2 WHERE id=$1', [id, JSON.stringify(out)]); }
+  catch (e) { console.error('[ebk] résultat du test non gardé :', e.message); }
+}
+
+// Ouvre le test d'un étudiant : une seule session à la fois par étudiant et par cours, même si deux demandes arrivent en même temps
+function openQuizSession(userId, sessionId, courseId, questions) {
+  const key = userId + ':' + courseId;
+  const ids = JSON.stringify(questions.map((q) => q.id));
+  const run = async () => {
+    // Même test demandé deux fois en quelques secondes : on redonne la même session
+    const same = (await pool.query(
+      "SELECT id FROM ebk_quiz_sessions WHERE user_id=$1 AND course_id=$2 AND used=false AND question_ids=$3::jsonb AND created_at > now() - interval '60 seconds' ORDER BY id DESC LIMIT 1",
+      [userId, courseId, ids]
+    )).rows[0];
+    if (same) return same.id;
+    // Anti-triche : les anciens tests ouverts de cet étudiant pour ce cours deviennent inutilisables
+    await pool.query('UPDATE ebk_quiz_sessions SET used=true WHERE user_id=$1 AND course_id=$2 AND used=false', [userId, courseId]);
+    const s = (await pool.query(
+      'INSERT INTO ebk_quiz_sessions (user_id, session_id, course_id, question_ids) VALUES ($1,$2,$3,$4) RETURNING id',
+      [userId, sessionId, courseId, ids]
+    )).rows[0];
+    return s.id;
+  };
+  const prev = quizLocks.get(key) || Promise.resolve();
+  const mine = prev.then(run, run);
+  quizLocks.set(key, mine.then(() => {}, () => {}));
+  return mine;
+}
+
 router.get('/courses/:id/quiz', wrap(async (req, res) => {
   const a = await accessCourse(req, res);
   if (!a) return;
