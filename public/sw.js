@@ -60,7 +60,7 @@ async function pageStrategy(req, url) {
   if (!cached) cached = await cache.match(req, { ignoreSearch: true });
   if (!cached && url.pathname === '/index.html') cached = await cache.match('/');
   try {
-    const res = await fetchTimeout(req, cached ? 6000 : 25000);
+    const res = cached ? await fetchTimeout(req, 6000) : await fetch(req);
     if (res && res.ok && res.type === 'basic') { const copy = res.clone(); cache.put(req, copy).catch(() => {}); }
     return res;
   } catch (e) {
