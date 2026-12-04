@@ -512,6 +512,7 @@ router.get('/courses/:id', wrap(async (req, res) => {
     id: c.id, position: a.idx + 1, total: a.courses.length, title: c.title, teacher: c.teacher, description: c.description,
     youtube_url: c.youtube_url, syllabus_text: c.syllabus_text, syllabus_url: c.syllabus_url,
     has_file: !!c.syllabus_file, file_name: c.syllabus_filename, passed: a.passed, next_course_id: a.passed && next ? next.id : null,
+    has_test: String(c.syllabus_text || '').trim().length >= SYLLABUS_MIN,
   });
 }));
 
