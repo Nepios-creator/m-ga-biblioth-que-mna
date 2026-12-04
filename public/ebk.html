@@ -572,8 +572,20 @@
       form.querySelector('button[type=submit]').disabled = true;
       var path = q.kind === 'course' ? '/courses/' + q.id + '/quiz' : '/grand-quiz';
       api(path, { method: 'POST', body: { session_id: q.session_id, answers: answers } }).then(showResult).catch(function (err) {
-        $('k-result').innerHTML = '<div class="k-msg err">' + esc(err.message) + '</div><button class="btn btn-ghost" id="k-home">Retour</button>';
+        // 400 : ce test n'est plus valide (il faut en ouvrir un nouveau) ; sinon (réseau, serveur) : on peut renvoyer les mêmes réponses
+        var invalid = err.status === 400;
+        $('k-result').innerHTML = '<div class="k-msg err">' + (invalid ? esc(err.message) : 'L\'envoi n\'a pas abouti (connexion ou serveur). Vos réponses sont toujours là : renvoyez-les.') + '</div>' +
+          '<div style="display:flex;gap:10px;flex-wrap:wrap;">' +
+          (invalid ? '<button class="btn btn-primary" id="k-restart">Recommencer avec de nouvelles questions</button>' : '<button class="btn btn-primary" id="k-resend2">Réessayer l\'envoi</button>') +
+          '<button class="btn btn-ghost" id="k-home">Retour</button></div>';
         $('k-home').addEventListener('click', refreshHome);
+        if ($('k-restart')) $('k-restart').addEventListener('click', function () { this.disabled = true; startQuiz(q.kind, q.id, q.title); });
+        if ($('k-resend2')) $('k-resend2').addEventListener('click', function () {
+          $('k-result').innerHTML = '';
+          var sb = form.querySelector('button[type=submit]');
+          sb.disabled = false;
+          sb.click();
+        });
       });
     });
   }
