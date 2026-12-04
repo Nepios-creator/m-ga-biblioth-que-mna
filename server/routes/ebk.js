@@ -851,7 +851,9 @@ router.post('/grand-quiz', wrap(async (req, res) => {
       } catch (e) { if (i === 4) throw e; }
     }
   }
-  res.json({ passed, score: percent, correct, total, wrong });
+  const outGrand = { passed, score: percent, correct, total, wrong };
+  await saveQuizResult(s.id, outGrand);
+  res.json(outGrand);
 }));
 
 router.get('/certificate-link', wrap(async (req, res) => {
