@@ -775,6 +775,9 @@ router.get('/courses/:id/quiz', wrap(async (req, res) => {
 router.post('/courses/:id/quiz', wrap(async (req, res) => {
   const a = await accessCourse(req, res);
   if (!a) return;
+  // Test déjà corrigé (double clic, réponse perdue, renvoi automatique) : même résultat, jamais d'erreur
+  const done = await quizResultFor(req.body.session_id, req.user.id, a.course.id);
+  if (done) return res.json(done);
   if (a.passed) return res.status(403).json({ message: 'Vous avez déjà réussi ce test.' });
   const s = (await pool.query(
     'UPDATE ebk_quiz_sessions SET used=true WHERE id=$1 AND user_id=$2 AND course_id=$3 AND used=false RETURNING *',
