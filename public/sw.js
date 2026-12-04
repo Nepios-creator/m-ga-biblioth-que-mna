@@ -6,7 +6,7 @@
 //  - les fichiers audio (lecture en continu, écran éteint) sont laissés au navigateur : jamais interceptés.
 const CACHE = 'mna-biblio-v4';   // pages et fichiers de l'application
 const PUBLIC = 'mna-bible-v1';   // Bible et actualités (contenu public)
-const PRIVATE = 'mna-api-v1';    // autres listes, propres à chaque compte (effacées à la déconnexion)
+const PRIVATE = 'mna-api-v2';    // autres listes, propres à chaque compte (effacées à la déconnexion)
 const KEEP = [CACHE, PUBLIC, PRIVATE];
 
 const PRECACHE = [
