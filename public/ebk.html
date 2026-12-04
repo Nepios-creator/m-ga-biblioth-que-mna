@@ -512,7 +512,9 @@
       h += c.syllabus_text ? '<div class="k-syl">' + syllabusHtml(c.syllabus_text) + '</div>' : (c.has_file || c.syllabus_url ? '' : '<div class="k-msg">Le syllabus de ce cours sera ajouté bientôt.</div>');
       h += '</div><div class="k-panel"><h3>Test du cours</h3>';
       if (c.passed) {
-        h += '<div class="k-msg ok">✓ Test réussi.</div>' + (c.next_course_id ? '<button class="btn btn-primary" id="k-next">Cours suivant →</button>' : '');
+        h += '<div class="k-msg ok">' + (c.has_test === false ? '✓ Cours terminé.' : '✓ Test réussi.') + '</div>' + (c.next_course_id ? '<button class="btn btn-primary" id="k-next">Cours suivant →</button>' : '');
+      } else if (c.has_test === false) {
+        h += '<div class="k-msg">Ce cours n\'a pas de test pour le moment. Vous pouvez passer à la suite.</div><button class="btn btn-primary" id="k-skip" style="margin-top:10px;">' + (c.position < c.total ? 'Cours suivant →' : 'Terminer ce cours ✓') + '</button>';
       } else {
         h += '<p class="k-muted">15 questions tirées du syllabus. Il faut au moins 70 % pour déverrouiller le cours suivant.</p><button class="btn btn-primary" id="k-test" style="margin-top:10px;">Passer le test</button>';
       }
