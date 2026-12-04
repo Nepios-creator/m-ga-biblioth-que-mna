@@ -20,7 +20,7 @@ const PRECACHE = [
 
 // Jamais gardés : connexions, administration (y compris celle des livres audio), paiements, lecteur de livres,
 // et les liens d'écoute audio (temporaires : un lien gardé serait périmé)
-const DENY_API = /^\/api\/(auth|admin|payments?|reader)(\/|$)|^\/api\/audio\/(admin(\/|$)|tracks\/)|read-link/i;
+const DENY_API = /^\/api\/(auth|admin|payments?|reader|ebk)(\/|$)|^\/api\/audio\/(admin(\/|$)|tracks\/)|read-link/i;
 const PUBLIC_API = /^\/api\/(bible\/books(\/|$)|actualit)/i;
 
 self.addEventListener('install', (event) => {
