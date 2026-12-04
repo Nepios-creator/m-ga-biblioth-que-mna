@@ -823,6 +823,8 @@ router.get('/grand-quiz', wrap(async (req, res) => {
 
 router.post('/grand-quiz', wrap(async (req, res) => {
   const st = await studentState(req.user.id);
+  const doneGrand = await quizResultFor(req.body.session_id, req.user.id, null);
+  if (doneGrand) return res.json(doneGrand);
   if (!st.student || !st.all_passed) return res.status(403).json({ message: 'Réussissez d\'abord les tests de tous les cours.' });
   if (st.certificate) return res.status(403).json({ message: 'Vous avez déjà réussi le grand test.' });
   const s = (await pool.query(
