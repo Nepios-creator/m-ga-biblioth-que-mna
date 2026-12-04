@@ -791,7 +791,9 @@ router.post('/courses/:id/quiz', wrap(async (req, res) => {
   const percent = Math.round(score * 100);
   await pool.query('INSERT INTO ebk_attempts (user_id, session_id, course_id, passed, score) VALUES ($1,$2,$3,$4,$5)', [req.user.id, a.session.id, a.course.id, passed, percent]);
   const next = a.courses[a.idx + 1];
-  res.json({ passed, score: percent, correct, total, wrong, next_course_id: passed && next ? next.id : null });
+  const out = { passed, score: percent, correct, total, wrong, next_course_id: passed && next ? next.id : null };
+  await saveQuizResult(s.id, out);
+  res.json(out);
 }));
 
 // Grand test : tirage équilibré entre tous les cours de la session
