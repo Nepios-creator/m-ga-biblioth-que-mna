@@ -527,6 +527,13 @@
       });
       if ($('k-test')) $('k-test').addEventListener('click', function () { startQuiz('course', id, c.title); });
       if ($('k-next')) $('k-next').addEventListener('click', function () { openCourse(c.next_course_id); });
+      if ($('k-skip')) $('k-skip').addEventListener('click', function () {
+        var b = this;
+        b.disabled = true;
+        api('/courses/' + id + '/continue', { method: 'POST' }).then(function (r) {
+          return api('/me').then(function (d) { st = d; if (r.next_course_id) openCourse(r.next_course_id); else renderHome(); });
+        }).catch(function (e) { b.disabled = false; alert(e.message); });
+      });
     }).catch(function (e) { box(back('Mes cours') + '<div class="k-msg err">' + esc(e.message) + '</div>'); onBack(refreshHome); });
   }
 
