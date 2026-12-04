@@ -516,6 +516,20 @@ router.get('/courses/:id', wrap(async (req, res) => {
 }));
 
 // Lien à durée limitée pour ouvrir le fichier du syllabus dans un nouvel onglet
+// Cours sans test (pas de syllabus exploitable) : l'étudiant passe au cours suivant ; la progression est enregistrée (sans note)
+router.post('/courses/:id/continue', wrap(async (req, res) => {
+  const a = await accessCourse(req, res);
+  if (!a) return;
+  if (String(a.course.syllabus_text || '').trim().length >= SYLLABUS_MIN) {
+    return res.status(400).json({ message: 'Ce cours a maintenant un test : réussissez-le pour passer au cours suivant.' });
+  }
+  if (!a.passed) {
+    await pool.query('INSERT INTO ebk_attempts (user_id, session_id, course_id, passed, score) VALUES ($1,$2,$3,true,NULL)', [req.user.id, a.session.id, a.course.id]);
+  }
+  const next = a.courses[a.idx + 1];
+  res.json({ passed: true, next_course_id: next ? next.id : null });
+}));
+
 router.get('/courses/:id/syllabus-link', wrap(async (req, res) => {
   const a = await accessCourse(req, res);
   if (!a) return;
